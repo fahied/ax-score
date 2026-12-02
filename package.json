@@ -1,0 +1,122 @@
+{
+  "name": "ax-score",
+  "displayName": "AX Score",
+  "description": "Score the context quality of AI-agent turns (AX / CAFE) and show it in a status-bar chip + sidebar panel.",
+  "version": "0.0.3",
+  "publisher": "ax-score",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.92.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "ax.openPanel",
+        "title": "AX Score: Open Panel"
+      },
+      {
+        "command": "ax.evaluateNow",
+        "title": "AX Score: Evaluate Latest Turn"
+      },
+      {
+        "command": "ax.installClaudeCodeHook",
+        "title": "AX Score: Install Claude Code Hook"
+      },
+      {
+        "command": "ax.setApiKey",
+        "title": "AX Score: Set API Key"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "ax-score-container",
+          "title": "AX Score",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "ax-score-container": [
+        {
+          "type": "webview",
+          "id": "ax.panel",
+          "name": "AX Score"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "AX Score",
+      "properties": {
+        "ax.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Master switch for AX scoring."
+        },
+        "ax.evaluatorModel": {
+          "type": "string",
+          "default": "claude-sonnet-4-5",
+          "description": "Anthropic model used for evaluation. The model id is recorded with every score, so swapping models is visible in trend data."
+        },
+        "ax.contextTurns": {
+          "type": "number",
+          "default": 8,
+          "minimum": 1,
+          "description": "How many recent transcript messages to send per evaluation (cost/latency knob)."
+        },
+        "ax.baselineMode": {
+          "type": "string",
+          "enum": [
+            "clean",
+            "first-turn",
+            "manual"
+          ],
+          "default": "clean",
+          "description": "Baseline for the diagnostic flag. 'clean' = fixed-3 clean reference (paper default); 'first-turn' = session's first evaluated prompt; 'manual' = user-set per-dimension baselines."
+        },
+        "ax.claudeCode.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the Claude Code adapter (hook + JSONL inbox)."
+        },
+        "ax.cursor.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enable the Cursor adapter (EXPERIMENTAL: file-watch of Cursor's storage)."
+        },
+        "ax.cursorStoragePath": {
+          "type": "string",
+          "default": "",
+          "description": "Manual override for the Cursor transcript location (experimental)."
+        },
+        "ax.showTokenCost": {
+          "type": "boolean",
+          "default": false,
+          "description": "Stretch: show per-turn token consumption next to the AX score."
+        },
+        "ax.manualBaseline": {
+          "type": "string",
+          "default": "3,3,3,3",
+          "description": "Per-dimension baselines for baseline mode \"manual\" (clarity,actionability,fidelity,efficiency, each 1-5)."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p .",
+    "watch": "tsc -watch -p .",
+    "package": "vsce package",
+    "lint": "tsc -p . --noEmit",
+    "test": "tsc -p . && node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.92.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.5.0"
+  }
+}

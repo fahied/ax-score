@@ -1,0 +1,10 @@
+.vscode/**
+src/**/*.ts
+test/**
+node_modules/**
+out/**/*.map
+.gitignore
+tsconfig.json
+package-lock.json
+PLAN.md
+README.md

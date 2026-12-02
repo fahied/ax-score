@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AX Score</title>
+<style>
+  :root {
+    --fg: var(--vscode-foreground, #d4d4d4);
+    --muted: var(--vscode-descriptionForeground, #8b8b8b);
+    --accent: var(--vscode-textLink-foreground, #3794ff);
+    --border: var(--vscode-panel-border, #333);
+    --bg2: var(--vscode-sideBar-background, #1e1e1e);
+    --good: #4caf7d;
+    --warn: #d9a441;
+    --bad: #d95757;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: var(--vscode-editor-font-family, monospace); font-size: 12px; color: var(--fg); background: transparent; }
+  .wrap { padding: 10px 12px 20px; }
+  h1 { font-size: 12px; margin: 4px 0 2px; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); }
+  .hdr { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+  .hdr .chip { font-size: 16px; font-weight: 600; letter-spacing: 1px; }
+  .hdr .chip.warn { color: var(--warn); }
+  .sub { color: var(--muted); font-size: 11px; margin-bottom: 10px; }
+  .state { padding: 14px 4px; color: var(--muted); line-height: 1.5; }
+  .state a { color: var(--accent); cursor: pointer; text-decoration: underline; }
+  .err { color: var(--bad); white-space: pre-wrap; margin: 8px 0; font-size: 11px; }
+  .turns { display: flex; flex-direction: column; gap: 10px; }
+  .turn { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; background: var(--bg2); }
+  .turn.flagged { border-color: var(--warn); }
+  .turn .t-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+  .turn .t-head .n { font-weight: 600; }
+  .turn .t-head .time { color: var(--muted); font-size: 10px; }
+  .turn .prompt { color: var(--muted); font-size: 11px; margin-bottom: 6px; }
+  .dims { display: grid; gap: 4px; }
+  .row { display: grid; grid-template-columns: 110px 44px 1fr; gap: 6px; align-items: start; }
+  .row .dim { color: var(--muted); }
+  .row .score { font-weight: 700; text-align: center; border-radius: 4px; padding: 1px 0; }
+  .score.s4, .score.s5 { color: var(--good); }
+  .score.s3 { color: var(--fg); }
+  .score.s1, .score.s2 { color: var(--bad); }
+  .row .why { font-size: 11px; line-height: 1.4; color: var(--fg); }
+  .flag { color: var(--warn); font-size: 10px; font-weight: 600; }
+  .tok { color: var(--muted); font-size: 10px; margin-top: 6px; }
+  .section { margin-top: 14px; }
+  .chart { border: 1px solid var(--border); border-radius: 6px; background: var(--bg2); padding: 8px; }
+  .legend { display: flex; gap: 10px; margin-top: 6px; font-size: 10px; color: var(--muted); flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 2px; vertical-align: middle; margin-right: 4px; }
+  .sel { margin: 8px 0; }
+  .sel select { width: 100%; }
+  .btn { background: var(--accent); color: #fff; border: 0; border-radius: 4px; padding: 4px 10px; cursor: pointer; font: inherit; font-size: 11px; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+"use strict";
+const vscode = (window).acquireVsCodeApi ? window.acquireVsCodeApi() : null;
+const post = (m) => { if (vscode) vscode.postMessage(m); };
+const app = document.getElementById("app");
+const COLORS = ["#4caf7d", "#d9a441", "#3794ff", "#b07fd9"];
+const DIMS = ["clarity", "actionability", "fidelity", "efficiency"];
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function scoreRow(dim, t) {
+  const s = t.evaluation.scores[dim];
+  const row = el("div", "row");
+  row.appendChild(el("div", "dim", dim));
+  const sc = el("div", "score s" + s, String(s));
+  const f = t.flags.per[dim];
+  if (f && f.flag) sc.title = "flagged: " + f.reason;
+  row.appendChild(sc);
+  const why = el("div", "why");
+  const j = t.evaluation.justifications[dim];
+  if (j) why.textContent = j;
+  if (f && f.flag) {
+    const tag = f.reason === "decline" ? "decline " + f.delta + " from baseline"
+      : f.reason === "absolute+decline" ? "absolute + decline"
+      : "absolute (<3)";
+    why.appendChild(el("div", "flag", "⚠ " + tag));
+  }
+  row.appendChild(why);
+  return row;
+}
+
+function turnCard(t, showTokens) {
+  const card = el("div", "turn" + (t.flags.any ? " flagged" : ""));
+  const head = el("div", "t-head");
+  head.appendChild(el("span", "n", "Prompt #" + t.promptIndex + (t.flags.any ? "  ⚠" : "")));
+  head.appendChild(el("span", "time", t.evaluation.at.replace("T", " ").slice(0, 16)));
+  card.appendChild(head);
+  card.appendChild(el("div", "prompt", t.prompt));
+  const dims = el("div", "dims");
+  for (const d of DIMS) dims.appendChild(scoreRow(d, t));
+  card.appendChild(dims);
+  if (showTokens && t.tokens) {
+    card.appendChild(el("div", "tok", "tokens: " + (t.tokens.input + t.tokens.output) + " in+out (" + t.tokens.input + "/" + t.tokens.output + ")"));
+  }
+  card.appendChild(el("div", "tok", "model " + t.evaluation.model + " · rubric " + t.evaluation.rubricVersion));
+  return card;
+}
+
+function svgLine(series) {
+  // series: array of numbers aligned to prompts; one line per dimension
+  const w = 260, h = 90, pad = 10;
+  const xs = series.length > 1 ? (i) => pad + i * ((w - 2 * pad) / (series.length - 1)) : () => w / 2;
+  const y = (v) => h - pad - ((v - 1) / 4) * (h - 2 * pad);
+  let svg = '<svg width="' + w + '" height="' + h + '" xmlns="http://www.w3.org/2000/svg">';
+  for (let v = 1; v <= 5; v++) {
+    svg += '<line x1="' + pad + '" x2="' + (w - pad) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="rgba(128,128,128,0.25)" stroke-width="1"/>';
+    svg += '<text x="2" y="' + (y(v) + 3) + '" font-size="8" fill="#888">' + v + "</text>";
+  }
+  const colors = ["#4caf7d", "#d9a441", "#3794ff", "#b07fd9"];
+  const names = ["clarity", "actionability", "fidelity", "efficiency"];
+  DIMS.forEach((d, di) => {
+    const vals = series.map((s) => s[d]).filter((v) => v != null);
+    if (vals.length === 0) return;
+    const pts = series.map((s, i) => (s[d] == null ? null : xs(i) + "," + y(s[d]))).filter(Boolean);
+    svg += '<polyline points="' + pts.join(" ") + '" fill="none" stroke="' + colors[di] + '" stroke-width="1.5" />';
+  });
+  svg += "</svg>";
+  return svg;
+}
+
+function renderState(st) {
+  app.innerHTML = "";
+  const wrap = el("div", "wrap");
+  app.appendChild(wrap);
+
+  wrap.appendChild(el("h1", null, "AX Score"));
+
+  if (st.sessionList && st.sessionList.length) {
+    const sel = el("div", "sel");
+    const s = document.createElement("select");
+    st.sessionList.forEach((rec, i) => {
+      const o = document.createElement("option");
+      o.value = String(i);
+      o.textContent = rec.agent + " · " + rec.sessionId.slice(0, 8) + " · " + rec.turns.length + " turns";
+      s.appendChild(o);
+    });
+    s.onchange = () => post({ type: "session", index: Number(s.value) });
+    sel.appendChild(s);
+    wrap.appendChild(sel);
+  }
+
+  const rec = st.session;
+  if (!rec || !rec.turns.length) {
+    wrap.appendChild(el("div", "state", "No scored turns yet."));
+    if (!st.hasKey) {
+      const d = el("div", "state");
+      const a1 = el("a", null, "Set API key");
+      a1.onclick = () => post({ type: "setKey" });
+      const a2 = el("a", null, "Install Claude Code hook");
+      a2.onclick = () => post({ type: "installHook" });
+      d.appendChild(document.createTextNode("No Anthropic key set — "));
+      d.appendChild(a1);
+      d.appendChild(document.createTextNode(". To capture turns, "));
+      d.appendChild(a2);
+      d.appendChild(document.createTextNode("."));
+      wrap.appendChild(d);
+    }
+    return;
+  }
+
+  const last = rec.turns[rec.turns.length - 1];
+  const chip = el("div", "hdr");
+  const c = el("span", "chip" + (last.flags.any ? " warn" : ""),
+    DIMS.map((d) => last.evaluation.scores[d]).join("·"));
+  chip.appendChild(c);
+  if (last.flags.any) chip.appendChild(el("span", null, "⚠"));
+  wrap.appendChild(chip);
+  wrap.appendChild(el("div", "sub",
+    rec.agent + " · " + rec.sessionId + " · model " + last.evaluation.model));
+
+  const actions = el("div", "actions");
+  const b = el("button", "btn", "Re-evaluate latest");
+  b.onclick = () => vscode.postMessage({ type: "evaluateNow" });
+  actions.appendChild(b);
+  wrap.appendChild(actions);
+
+  if (st.error) wrap.appendChild(el("div", "err", st.error));
+
+  const turns = el("div", "turns");
+  // most recent first
+  [...rec.turns].reverse().forEach((t) => turns.appendChild(turnCard(t, st.showTokens)));
+  wrap.appendChild(turns);
+
+  if (rec.turns.length >= 2) {
+    const sec = el("div", "section");
+    sec.appendChild(el("h1", null, "Trend by prompt"));
+    const chart = el("div", "chart");
+    const series = rec.turns.map((t) => {
+      const o = {};
+      DIMS.forEach((d) => (o[d] = t.evaluation.scores[d]));
+      return o;
+    });
+    chart.innerHTML = svgLine(series);
+    const lg = el("div", "legend");
+    const colors = ["#4caf7d", "#d9a441", "#3794ff", "#b07fd9"];
+    DIMS.forEach((d, i) => {
+      const li = el("i", null); li.style.background = colors[i];
+      const sp = el("span", null, d);
+      const item = document.createElement("span");
+      item.appendChild(li); item.appendChild(sp);
+      lg.appendChild(item);
+    });
+    chart.appendChild(lg);
+    sec.appendChild(chart);
+    wrap.appendChild(sec);
+  }
+}
+
+let state = null;
+function onMsg(m) {
+  if (m.type === "state") {
+    state = m;
+    renderState(m);
+  }
+}
+window.addEventListener("message", onMsg);
+// Request initial state.
+post({ type: "ready" });
+</script>
+</body>
+</html>
