@@ -66,6 +66,7 @@ export function activate(context: vscode.ExtensionContext): void {
     },
     installHook: () => runInstallHook(context),
     setKey: () => runSetKey(),
+    onLog: say,
   });
 
   // --- Claude Code adapter: inbox watcher ---
@@ -101,7 +102,15 @@ export function activate(context: vscode.ExtensionContext): void {
   refreshKeyCache();
 
   say("extension activated (phases 1–4: status bar + inbox + evaluator + sidebar)");
+  const loaded = store.listSessions();
+  say(
+    `store: ${loaded.length} session(s) loaded — ` +
+      loaded.map((s) => `${s.agent} ${s.sessionId.slice(0, 8)} (${s.turns.length} turns)`).join(", ")
+  );
   refreshStatusFromStore();
+  // Prime the sidebar; if the panel isn't open yet this logs a single
+  // "push skipped" line so the log shows the webview's lifecycle state.
+  pushSidebar();
 }
 
 // --- pipeline ----------------------------------------------------------
@@ -139,19 +148,24 @@ function handleTurnEvent(e: TurnEvent): void {
   );
   lastTranscript.set(turn.sessionId, { turn, baseline, scoredAt: Date.now() });
 
-  queue = queue.then(() => processTurn(turn, s, baseline));
+  // The hook reports the cwd of the run — record it as the project so the
+  // UI can group sessions by workspace.
+  const project = e.cwd;
+  queue = queue.then(() => processTurn(turn, s, baseline, project));
 }
 
 async function processTurn(
   turn: Turn,
   s: ReturnType<typeof readSettings>,
-  baseline: Scores
+  baseline: Scores,
+  project?: string
 ): Promise<void> {
   statusBar.showScoring();
   const result = await evaluateTurn(turn, {
     apiKey: (await secrets.get(API_KEY_SECRET)) ?? "",
     model: s.evaluatorModel,
     contextTurns: s.contextTurns,
+    baseUrl: s.anthropicBaseUrl,
   });
   if (!result.ok) {
     say(`  evaluator error: ${result.message}`);
@@ -167,11 +181,12 @@ async function processTurn(
       input: turn.totalUsage.inputTokens,
       output: turn.totalUsage.outputTokens,
     } as { input: number; output: number });
-  store.recordTurn(turn.sessionId, turn.agent, turn.promptIndex, turn.prompt, ev, baseline, flags, tokens);
+  store.recordTurn(turn.sessionId, turn.agent, turn.promptIndex, turn.prompt, ev, baseline, flags, tokens, project);
   say(
     `  scored turn ${turn.promptIndex}: ` +
       DIMS.map((d) => ev.scores[d]).join("·") +
-      (flags.any ? " ⚠" : "")
+      (flags.any ? " ⚠" : "") +
+      (project ? ` · ${project}` : "")
   );
   refreshStatusFromStore();
 }
@@ -204,6 +219,7 @@ async function reevaluateLatest(sessionId: string): Promise<void> {
     apiKey: (await secrets.get(API_KEY_SECRET)) ?? "",
     model: s.evaluatorModel,
     contextTurns: s.contextTurns,
+    baseUrl: s.anthropicBaseUrl,
   });
   if (!result.ok) {
     vscode.window.showErrorMessage("AX Score: " + result.message);

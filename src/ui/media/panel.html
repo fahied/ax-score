@@ -33,14 +33,15 @@
   .turn .t-head .n { font-weight: 600; }
   .turn .t-head .time { color: var(--muted); font-size: 10px; }
   .turn .prompt { color: var(--muted); font-size: 11px; margin-bottom: 6px; }
-  .dims { display: grid; gap: 4px; }
-  .row { display: grid; grid-template-columns: 110px 44px 1fr; gap: 6px; align-items: start; }
-  .row .dim { color: var(--muted); }
-  .row .score { font-weight: 700; text-align: center; border-radius: 4px; padding: 1px 0; }
-  .score.s4, .score.s5 { color: var(--good); }
-  .score.s3 { color: var(--fg); }
-  .score.s1, .score.s2 { color: var(--bad); }
-  .row .why { font-size: 11px; line-height: 1.4; color: var(--fg); }
+  .dims { display: grid; gap: 8px; }
+  .row { min-width: 0; }
+  .row .row-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+  .row .dim { color: var(--muted); min-width: 96px; text-transform: capitalize; }
+  .row .score { font-weight: 700; text-align: center; border-radius: 4px; padding: 0 7px; min-width: 20px; line-height: 1.5; }
+  .score.s4, .score.s5 { color: var(--good); background: rgba(76, 175, 125, .12); }
+  .score.s3 { color: var(--fg); background: rgba(128, 128, 128, .12); }
+  .score.s1, .score.s2 { color: var(--bad); background: rgba(217, 87, 87, .12); }
+  .row .why { font-size: 11px; line-height: 1.45; color: var(--fg); overflow-wrap: break-word; }
   .flag { color: var(--warn); font-size: 10px; font-weight: 600; }
   .tok { color: var(--muted); font-size: 10px; margin-top: 6px; }
   .section { margin-top: 14px; }
@@ -54,12 +55,25 @@
 </style>
 </head>
 <body>
-<div class="wrap" id="app"></div>
+<div class="wrap" id="app"><div class="sub">Loading…</div></div>
 <script>
 "use strict";
+(function () {
 const vscode = (window).acquireVsCodeApi ? window.acquireVsCodeApi() : null;
-const post = (m) => { if (vscode) vscode.postMessage(m); };
+const post = (m) => { try { if (vscode) vscode.postMessage(m); } catch (e) { console.error(e); } };
 const app = document.getElementById("app");
+// If ANY of this IIFE throws, the "Loading…" placeholder is replaced with
+// the actual error so the panel self-diagnoses instead of staying blank.
+function fatal(e) {
+  console.error(e);
+  app.innerHTML = "";
+  const d = document.createElement("div");
+  d.className = "err";
+  d.textContent = "AX panel render failed: " + (e && e.stack ? e.stack : String(e));
+  app.appendChild(d);
+}
+window.addEventListener("error", (ev) => fatal(ev.error || new Error(ev.message)));
+try {
 const COLORS = ["#4caf7d", "#d9a441", "#3794ff", "#b07fd9"];
 const DIMS = ["clarity", "actionability", "fidelity", "efficiency"];
 
@@ -72,12 +86,16 @@ function el(tag, cls, text) {
 
 function scoreRow(dim, t) {
   const s = t.evaluation.scores[dim];
-  const row = el("div", "row");
-  row.appendChild(el("div", "dim", dim));
-  const sc = el("div", "score s" + s, String(s));
   const f = t.flags.per[dim];
+  const row = el("div", "row");
+  // Head line: label + score badge (badge gets the flag tooltip)
+  const head = el("div", "row-head");
+  head.appendChild(el("span", "dim", dim));
+  const sc = el("span", "score s" + s, String(s));
   if (f && f.flag) sc.title = "flagged: " + f.reason;
-  row.appendChild(sc);
+  head.appendChild(sc);
+  row.appendChild(head);
+  // Justification at full card width (no more narrow third column)
   const why = el("div", "why");
   const j = t.evaluation.justifications[dim];
   if (j) why.textContent = j;
@@ -113,7 +131,8 @@ function svgLine(series) {
   const w = 260, h = 90, pad = 10;
   const xs = series.length > 1 ? (i) => pad + i * ((w - 2 * pad) / (series.length - 1)) : () => w / 2;
   const y = (v) => h - pad - ((v - 1) / 4) * (h - 2 * pad);
-  let svg = '<svg width="' + w + '" height="' + h + '" xmlns="http://www.w3.org/2000/svg">';
+  // viewBox + 100% width: the chart scales with the panel (260px logical)
+  let svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" height="' + h + '" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">';
   for (let v = 1; v <= 5; v++) {
     svg += '<line x1="' + pad + '" x2="' + (w - pad) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="rgba(128,128,128,0.25)" stroke-width="1"/>';
     svg += '<text x="2" y="' + (y(v) + 3) + '" font-size="8" fill="#888">' + v + "</text>";
@@ -130,6 +149,13 @@ function svgLine(series) {
   return svg;
 }
 
+/** Short project label: basename of the cwd ("/Users/x/Arrive" -> "Arrive"), or "?" for legacy rows. */
+function projLabel(p) {
+  if (!p) return "unknown project";
+  const seg = p.split("/").filter(Boolean);
+  return seg.length ? seg[seg.length - 1] : p;
+}
+
 function renderState(st) {
   app.innerHTML = "";
   const wrap = el("div", "wrap");
@@ -140,12 +166,26 @@ function renderState(st) {
   if (st.sessionList && st.sessionList.length) {
     const sel = el("div", "sel");
     const s = document.createElement("select");
+    // Group by project (order-preserving) — sessions without a recorded
+    // project (older store entries) fall under "unknown project".
+    const groups = new Map();
     st.sessionList.forEach((rec, i) => {
-      const o = document.createElement("option");
-      o.value = String(i);
-      o.textContent = rec.agent + " · " + rec.sessionId.slice(0, 8) + " · " + rec.turns.length + " turns";
-      s.appendChild(o);
+      const key = rec.project || "?";
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push({ rec, i });
     });
+    for (const [key, items] of groups) {
+      const g = document.createElement("optgroup");
+      g.label = key === "?" ? "unknown project" : projLabel(key) + " (" + items.length + ")";
+      g.title = key === "?" ? "" : key;
+      items.forEach(({ rec, i }) => {
+        const o = document.createElement("option");
+        o.value = String(i);
+        o.textContent = rec.agent + " · " + rec.sessionId.slice(0, 8) + " · " + rec.turns + " turns";
+        g.appendChild(o);
+      });
+      s.appendChild(g);
+    }
     s.onchange = () => post({ type: "session", index: Number(s.value) });
     sel.appendChild(s);
     wrap.appendChild(sel);
@@ -177,8 +217,12 @@ function renderState(st) {
   chip.appendChild(c);
   if (last.flags.any) chip.appendChild(el("span", null, "⚠"));
   wrap.appendChild(chip);
-  wrap.appendChild(el("div", "sub",
-    rec.agent + " · " + rec.sessionId + " · model " + last.evaluation.model));
+  const projLine = rec.project
+    ? projLabel(rec.project) + " · " + rec.agent + " · " + rec.sessionId + " · "
+    : rec.agent + " · " + rec.sessionId + " · ";
+  const sub = el("div", "sub", projLine + "model " + last.evaluation.model);
+  if (rec.project) sub.title = rec.project; // full path on hover
+  wrap.appendChild(sub);
 
   const actions = el("div", "actions");
   const b = el("button", "btn", "Re-evaluate latest");
@@ -219,15 +263,23 @@ function renderState(st) {
 }
 
 let state = null;
-function onMsg(m) {
-  if (m.type === "state") {
+// VS Code delivers extension→webview posts as a MessageEvent: the payload
+// is event.data. (The earlier version tested `m.type` on the event itself,
+// which is always the string "message" — so no state message ever matched.)
+function onMsg(ev) {
+  const m = ev && "data" in ev ? ev.data : ev;
+  if (m && m.type === "state") {
     state = m;
-    renderState(m);
+    try {
+      renderState(m);
+    } catch (e) { fatal(e); }
   }
 }
 window.addEventListener("message", onMsg);
 // Request initial state.
 post({ type: "ready" });
+} catch (e) { fatal(e); }
+})();
 </script>
 </body>
 </html>

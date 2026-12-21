@@ -27,6 +27,8 @@ export interface SessionRecord {
   agent: string;
   startedAt: string;
   lastAt: string;
+  /** Working directory the session ran in (first write wins). */
+  project?: string;
   /** Scores of the session's FIRST evaluated prompt (for first-turn baseline). */
   firstTurnScores?: Scores;
   turns: ScoredTurn[];
@@ -83,7 +85,8 @@ export class ScoreStore {
     evaluation: Evaluation,
     baseline: Scores,
     flags: { any: boolean; per: Record<string, { flag: boolean; reason: string | null; delta: number }> },
-    tokens?: { input: number; output: number }
+    tokens?: { input: number; output: number },
+    project?: string
   ): SessionRecord {
     const shape = this.all();
     const now = new Date().toISOString();
@@ -92,6 +95,7 @@ export class ScoreStore {
       rec = { sessionId: session, agent, startedAt: now, lastAt: now, turns: [] };
       shape[session] = rec;
     }
+    if (project) rec.project = project;
     if (!rec.firstTurnScores) rec.firstTurnScores = evaluation.scores;
     rec.lastAt = now;
     rec.turns.push({

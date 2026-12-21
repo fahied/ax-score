@@ -2,9 +2,14 @@
   "name": "ax-score",
   "displayName": "AX Score",
   "description": "Score the context quality of AI-agent turns (AX / CAFE) and show it in a status-bar chip + sidebar panel.",
-  "version": "0.0.3",
+  "version": "0.0.12",
+  "author": "Muhammad Fahied",
   "publisher": "ax-score",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fahied/ax-score"
+  },
   "engines": {
     "vscode": "^1.92.0"
   },
@@ -102,6 +107,11 @@
           "type": "string",
           "default": "3,3,3,3",
           "description": "Per-dimension baselines for baseline mode \"manual\" (clarity,actionability,fidelity,efficiency, each 1-5)."
+        },
+        "ax.anthropicBaseUrl": {
+          "type": "string",
+          "default": "https://api.anthropic.com",
+          "description": "Base URL of an Anthropic-compatible Messages API endpoint (no trailing slash). Default is the official API; use a relay/proxy URL (e.g. https://your-relay.example) for third-party keys."
         }
       }
     }

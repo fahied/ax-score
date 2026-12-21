@@ -20,11 +20,16 @@ export interface Evaluation {
   at: string;
 }
 
+export const DEFAULT_BASE_URL = "https://api.anthropic.com";
 export interface EvaluateOptions {
   apiKey: string;
   model: string;
   /** How many recent transcript messages to send (cost/latency knob). */
   contextTurns: number;
+  /** Anthropic-compatible base URL (no trailing slash). Default: https://api.anthropic.com.
+   *  Third-party providers (OpenRouter, relays, ...) point here — the request
+   *  shape is the standard Anthropic Messages API, which most Claude relays expose. */
+  baseUrl?: string;
   fetchImpl?: typeof fetch; // injectable for tests
 }
 
@@ -81,7 +86,7 @@ async function extractScores(
 }
 
 export async function evaluateTurn(turn: Turn, opts: EvaluateOptions): Promise<EvaluateResult> {
-  const { apiKey, model, contextTurns, fetchImpl } = opts;
+  const { apiKey, model, contextTurns, baseUrl, fetchImpl } = opts;
   const fetcher = fetchImpl ?? globalThis.fetch;
   if (!apiKey) {
     return {
@@ -93,10 +98,14 @@ export async function evaluateTurn(turn: Turn, opts: EvaluateOptions): Promise<E
   if (!fetcher) {
     return { ok: false, message: "global fetch unavailable in this extension host." };
   }
+  // Base URL may be a third-party relay. Strip a trailing slash, and a
+  // trailing /v1 if the user pasted a full endpoint, then append /v1/messages.
+  const base = (baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, "");
+  const endpoint = base + "/v1/messages";
 
   let res: Response;
   try {
-    res = await fetcher("https://api.anthropic.com/v1/messages", {
+    res = await fetcher(endpoint, {
       method: "POST",
       headers: {
         "content-type": "application/json",

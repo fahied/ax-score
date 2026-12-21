@@ -6,6 +6,8 @@ export type BaselineMode = "clean" | "first-turn" | "manual";
 export interface Settings {
   enabled: boolean;
   evaluatorModel: string;
+  /** Anthropic-compatible base URL (for third-party relays/proxies). */
+  anthropicBaseUrl: string;
   contextTurns: number;
   baselineMode: BaselineMode;
   /** Raw "4,3,5,4" string for manual-baseline mode. */
@@ -21,6 +23,7 @@ export function readSettings(): Settings {
   return {
     enabled: c.get<boolean>("enabled", false),
     evaluatorModel: c.get<string>("evaluatorModel", "claude-sonnet-4-5"),
+    anthropicBaseUrl: c.get<string>("anthropicBaseUrl", "https://api.anthropic.com"),
     contextTurns: c.get<number>("contextTurns", 8),
     baselineMode: (c.get<BaselineMode>("baselineMode", "clean") as BaselineMode),
     manualBaselineStr: c.get<string>("manualBaseline", "3,3,3,3"),

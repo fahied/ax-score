@@ -154,3 +154,70 @@ test("buildUserPrompt: slices to contextTurns and marks the head", () => {
   assert.match(p, /m12/); // first of the slice (20-8)
   assert.doesNotMatch(p, /m0/);
 });
+
+test("baseUrl: uses the configured relay endpoint", async () => {
+  let captured = null;
+  const fetchImpl = async (url, init) => {
+    captured = url;
+    return new Response(
+      JSON.stringify({
+        content: [
+          {
+            type: "tool_use",
+            name: "submit_scores",
+            input: {
+              clarity: 3,
+              actionability: 3,
+              fidelity: 3,
+              efficiency: 3,
+              justifications: { clarity: "", actionability: "", fidelity: "", efficiency: "" },
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+  };
+  const res = await evaluateTurn(fakeTurn, {
+    apiKey: "sk-relay",
+    model: "claude-sonnet-4-5",
+    contextTurns: 8,
+    baseUrl: "https://my-relay.example.com/",
+    fetchImpl,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(captured, "https://my-relay.example.com/v1/messages");
+});
+
+test("baseUrl: default endpoint when unset", async () => {
+  let captured = null;
+  const fetchImpl = async (url, init) => {
+    captured = url;
+    return new Response(
+      JSON.stringify({
+        content: [
+          {
+            type: "tool_use",
+            name: "submit_scores",
+            input: {
+              clarity: 3,
+              actionability: 3,
+              fidelity: 3,
+              efficiency: 3,
+              justifications: {},
+            },
+          },
+        ],
+      }),
+      { status: 200, headers: { "content-type": "application/json" } }
+    );
+  };
+  const res = await evaluateTurn(fakeTurn, {
+    apiKey: "sk",
+    model: "m",
+    contextTurns: 8,
+    fetchImpl,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(captured, "https://api.anthropic.com/v1/messages");
+});
