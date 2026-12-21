@@ -61,6 +61,21 @@ pattern; never call a real API from tests.
 4. Update the README configuration table when you add or rename a setting.
 5. Fill in the PR template.
 
+## Releasing (maintainers)
+
+Release flow is automated: a pushed tag `v*` triggers `.github/workflows/release.yml`,
+which lints, tests, packages with `vsce`, and publishes a GitHub Release with
+the `.vsix` attached (tag derived from the version in `package.json`).
+
+```sh
+# 1. bump the version in package.json + package-lock.json (npm version patch|minor)
+# 2. tag and push — the pipeline does the rest
+git tag v$(node -p 'require("./package.json").version')
+git push origin main --tags
+```
+
+For a manual run without a tag: Actions → Release → Run workflow.
+
 ## Things to avoid
 
 - Adding runtime dependencies. The only runtime code outside the extension
