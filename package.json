@@ -2,7 +2,7 @@
   "name": "ax-score",
   "displayName": "AX Score",
   "description": "Score the context quality of AI-agent turns (AX / CAFE) and show it in a status-bar chip + sidebar panel.",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "author": "Muhammad Fahied",
   "publisher": "ax-score",
   "license": "MIT",
@@ -34,6 +34,10 @@
       {
         "command": "ax.setApiKey",
         "title": "AX Score: Set API Key"
+      },
+      {
+        "command": "ax.setAnthropicBaseUrl",
+        "title": "AX Score: Set Anthropic Base URL"
       }
     ],
     "viewsContainers": {

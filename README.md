@@ -59,8 +59,11 @@ transcript (JSONL) ──▶ parseLastTurn() ──▶ serial eval queue ──�
 1. Install the extension (marketplace or `npm run package` → `.vsix`).
 2. Run **`AX Score: Set API Key`** — the key is stored in VS Code's
    SecretStorage and is never written to disk in plaintext.
-3. Set `ax.enabled` to `true` in VS Code settings (Settings → search "ax").
-4. Run **`AX Score: Install Claude Code Hook`** to start capturing turns
+3. Optionally run **`AX Score: Set Anthropic Base URL`** to use an
+   Anthropic-compatible relay or proxy. Enter the provider base URL, not the
+   full `/v1/messages` endpoint; AX Score appends that path itself.
+4. Set `ax.enabled` to `true` in VS Code settings (Settings → search "ax").
+5. Run **`AX Score: Install Claude Code Hook`** to start capturing turns
    automatically. New Claude Code sessions will be scored on completion.
 
 > Cost note: every turn triggers one evaluator call using `ax.contextTurns`
@@ -88,6 +91,7 @@ Commands:
   against the current baseline if the transcript is no longer in memory).
 - **AX Score: Install Claude Code Hook** — wire up the Stop hook.
 - **AX Score: Set API Key** — store your key in SecretStorage.
+- **AX Score: Set Anthropic Base URL** — configure the Anthropic-compatible evaluator endpoint.
 
 ## Development
 

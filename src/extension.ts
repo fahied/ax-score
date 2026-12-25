@@ -89,6 +89,7 @@ export function activate(context: vscode.ExtensionContext): void {
       void reevaluateLatest(rec.sessionId);
     }),
     vscode.commands.registerCommand("ax.setApiKey", () => runSetKey()),
+    vscode.commands.registerCommand("ax.setAnthropicBaseUrl", () => runSetAnthropicBaseUrl()),
     vscode.commands.registerCommand("ax.installClaudeCodeHook", () => runInstallHook(context)),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("ax")) {
@@ -272,6 +273,45 @@ function runSetKey(): void {
       say("API key saved.");
       pushSidebar();
       vscode.window.showInformationMessage("AX Score: API key saved.");
+    });
+}
+
+function runSetAnthropicBaseUrl(): void {
+  const config = vscode.workspace.getConfiguration("ax");
+  const current = config.get<string>("anthropicBaseUrl", "https://api.anthropic.com");
+  void vscode.window
+    .showInputBox({
+      title: "Anthropic-compatible API base URL",
+      value: current,
+      placeHolder: "https://api.anthropic.com",
+      prompt: "AX Score appends /v1/messages. Use your provider's Anthropic-compatible base URL.",
+      validateInput: (value) => {
+        try {
+          const url = new URL(value.trim());
+          if (url.protocol !== "http:" && url.protocol !== "https:") {
+            return "Enter a URL starting with http:// or https://.";
+          }
+          if (url.pathname.replace(/\/+$/, "").endsWith("/v1/messages")) {
+            return "Enter the base URL, not the full /v1/messages endpoint.";
+          }
+          return undefined;
+        } catch {
+          return "Enter a valid URL.";
+        }
+      },
+    })
+    .then(async (value) => {
+      if (value === undefined) return;
+      const baseUrl = value.trim().replace(/\/+$/, "");
+      try {
+        await config.update("anthropicBaseUrl", baseUrl, vscode.ConfigurationTarget.Global);
+        say(`Anthropic base URL set to ${baseUrl}`);
+        vscode.window.showInformationMessage("AX Score: Anthropic base URL saved.");
+      } catch (error) {
+        const message = `Could not save Anthropic base URL: ${String(error)}`;
+        say(message);
+        vscode.window.showErrorMessage(`AX Score: ${message}`);
+      }
     });
 }
 
