@@ -81,6 +81,11 @@ test("request carries rubric system + transcript + submit_scores tool", async ()
   assert.equal(body.tool_choice.name, "submit_scores");
   assert.equal(getCaptured().init.headers["x-api-key"], "sk-test");
   assert.equal(getCaptured().init.headers["authorization"], undefined);
+  assert.equal(
+    getCaptured().init.headers["user-agent"],
+    "claude-cli/2.1.311 (external, claude-vscode, agent-sdk/0.3.358)"
+  );
+  assert.equal(getCaptured().init.headers["x-app"], "cli");
   // scores round-trip
   assert.deepEqual(res.evaluation.scores, {
     clarity: 4,

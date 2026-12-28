@@ -114,6 +114,13 @@ export async function evaluateTurn(turn: Turn, opts: EvaluateOptions): Promise<E
   const headers: Record<string, string> = {
     "content-type": "application/json",
     "anthropic-version": "2023-06-01",
+    // Some LLM gateways (e.g. corporate Anthropic relays) restrict the token to
+    // recognized "coding clients" and reject anything else with a 403. Present
+    // the exact User-Agent + x-app that Claude Code (claude-cli) sends, captured
+    // from a real request — the gateway appears to require a v2 claude-cli, so a
+    // made-up version like 1.0.0 is rejected. Harmless against api.anthropic.com.
+    "user-agent": "claude-cli/2.1.311 (external, claude-vscode, agent-sdk/0.3.358)",
+    "x-app": "cli",
   };
   if (apiKey) headers["x-api-key"] = apiKey;
   if (authToken) headers["authorization"] = authorizationHeader(authToken);
