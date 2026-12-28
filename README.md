@@ -57,14 +57,20 @@ transcript (JSONL) ──▶ parseLastTurn() ──▶ serial eval queue ──�
 ## Getting started
 
 1. Install the extension (marketplace or `npm run package` → `.vsix`).
-2. Run **`AX Score: Set API Key`** — the key is stored in VS Code's
-   SecretStorage and is never written to disk in plaintext.
-3. Optionally run **`AX Score: Set Anthropic Base URL`** to use an
-   Anthropic-compatible relay or proxy. Enter the provider base URL, not the
-   full `/v1/messages` endpoint; AX Score appends that path itself.
-4. Set `ax.enabled` to `true` in VS Code settings (Settings → search "ax").
-5. Run **`AX Score: Install Claude Code Hook`** to start capturing turns
+2. AX Score reads the evaluator credential from Claude Code settings — the
+   same files `claude` uses — and does **not** prompt for a key:
+   - `~/.claude/settings.json` (user)
+   - `<workspace>/.claude/settings.json` (project)
+   - `<workspace>/.claude/settings.local.json` (project-local, highest)
+   It uses `env.ANTHROPIC_API_KEY` or `env.ANTHROPIC_AUTH_TOKEN`, and
+   `env.ANTHROPIC_BASE_URL` when present (LLM gateway / enterprise proxy).
+3. Set `ax.enabled` to `true` in VS Code settings (Settings → search "ax").
+4. Run **`AX Score: Install Claude Code Hook`** to start capturing turns
    automatically. New Claude Code sessions will be scored on completion.
+
+> Fallback: **AX Score: Set API Key** / **Set Anthropic Base URL** only apply
+> when Claude settings have no credential. Claude settings always win, so a
+> previously stored SecretStorage key will not override your Claude Code proxy.
 
 > Cost note: every turn triggers one evaluator call using `ax.contextTurns`
 > recent transcript messages. Lower that value (default 8) to reduce spend.
@@ -75,7 +81,7 @@ transcript (JSONL) ──▶ parseLastTurn() ──▶ serial eval queue ──�
 | --- | --- | --- |
 | `ax.enabled` | `false` | Master switch for AX scoring. |
 | `ax.evaluatorModel` | `claude-sonnet-4-5` | Model used for evaluation. The model id is recorded with every score, so model swaps are visible in trend data. |
-| `ax.anthropicBaseUrl` | `https://api.anthropic.com` | Any Anthropic-compatible Messages API endpoint. Point at a relay/proxy for third-party keys. |
+| `ax.anthropicBaseUrl` | `https://api.anthropic.com` | Fallback Messages API endpoint when Claude settings do not set `ANTHROPIC_BASE_URL`. |
 | `ax.contextTurns` | `8` | How many recent transcript messages to send per evaluation (cost/latency knob). |
 | `ax.baselineMode` | `clean` | Baseline for diagnostic flags: `clean` (fixed 3s, paper default), `first-turn` (session's first evaluated prompt), or `manual`. |
 | `ax.manualBaseline` | `3,3,3,3` | Per-dimension baselines for `manual` mode (clarity, actionability, fidelity, efficiency; 1–5 each). |
@@ -90,8 +96,8 @@ Commands:
 - **AX Score: Evaluate Latest Turn** — re-score the newest turn (or re-flag it
   against the current baseline if the transcript is no longer in memory).
 - **AX Score: Install Claude Code Hook** — wire up the Stop hook.
-- **AX Score: Set API Key** — store your key in SecretStorage.
-- **AX Score: Set Anthropic Base URL** — configure the Anthropic-compatible evaluator endpoint.
+- **AX Score: Set API Key** — fallback key in SecretStorage (ignored when Claude settings already have a credential).
+- **AX Score: Set Anthropic Base URL** — fallback evaluator endpoint (ignored when `ANTHROPIC_BASE_URL` is set in Claude settings).
 
 ## Development
 
@@ -117,6 +123,7 @@ src/config.ts             settings + SecretStorage key access
 src/adapters/
   types.ts                agent-agnostic Turn / TurnEvent contracts
   claudeCode.ts           transcript (JSONL) parser
+  claudeSettings.ts       reads ANTHROPIC_* from Claude Code settings.json
   inbox.ts                fs.watch inbox watcher (hook ↔ extension decoupling)
   installHook.ts          writes/backs up/removes the hook in ~/.claude/settings.json
 src/evaluator/

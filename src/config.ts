@@ -1,4 +1,6 @@
+import * as os from "os";
 import * as vscode from "vscode";
+import { pickEvaluatorAuth, readClaudeAuth, type EvaluatorAuth } from "./adapters/claudeSettings";
 import type { Dim } from "./evaluator/flags";
 
 export type BaselineMode = "clean" | "first-turn" | "manual";
@@ -44,8 +46,27 @@ export function parseManualBaseline(s: string): Record<Dim, number> {
   return out;
 }
 
+/** Workspace folders whose `.claude/` settings should override the user file. */
+export function workspaceDirs(): string[] {
+  return (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+}
+
 /** Read the Anthropic key from SecretStorage ("" when unset). */
 export async function getApiKey(secrets: vscode.SecretStorage): Promise<string> {
   const k = await secrets.get(API_KEY_SECRET);
   return k ?? "";
+}
+
+/**
+ * Resolve evaluator credentials. Claude Code settings win so AX Score uses
+ * the same gateway/key as `claude` without prompting.
+ */
+export async function resolveEvaluatorAuth(
+  secrets: vscode.SecretStorage,
+  settings: Settings
+): Promise<EvaluatorAuth> {
+  const homeDir = os.homedir();
+  const claude = readClaudeAuth({ homeDir, workspaceDirs: workspaceDirs() });
+  const secretKey = (await secrets.get(API_KEY_SECRET)) ?? "";
+  return pickEvaluatorAuth(claude, { apiKey: secretKey, baseUrl: settings.anthropicBaseUrl }, homeDir);
 }

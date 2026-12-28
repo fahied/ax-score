@@ -1,13 +1,15 @@
 import * as vscode from "vscode";
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import { StatusBar } from "./ui/statusBar";
 import { SidebarProvider } from "./ui/sidebar";
 import { InboxWatcher } from "./adapters/inbox";
 import { INBOX_ROOT, installClaudeCodeHook } from "./adapters/installHook";
+import { claudeConfigDir, hasClaudeCredential, readClaudeAuth } from "./adapters/claudeSettings";
 import { parseLastTurnFromFile } from "./adapters/claudeCode";
 import { TurnEvent, Turn } from "./adapters/types";
-import { readSettings, API_KEY_SECRET, parseManualBaseline } from "./config";
+import { readSettings, API_KEY_SECRET, parseManualBaseline, resolveEvaluatorAuth, workspaceDirs } from "./config";
 import { computeFlags, resolveBaseline, DIMS, Scores, CLEAN_BASELINE } from "./evaluator/flags";
 import { evaluateTurn } from "./evaluator/client";
 import { RUBRIC_VERSION, RUBRIC_SYSTEM_PROMPT } from "./evaluator/rubric";
@@ -30,6 +32,11 @@ let keyCache = false;
 
 /** Refresh the cached "does a key exist?" check (cheap, avoids a secret read per UI push). */
 function refreshKeyCache(): void {
+  const claude = readClaudeAuth({ homeDir: os.homedir(), workspaceDirs: workspaceDirs() });
+  if (hasClaudeCredential(claude)) {
+    keyCache = true;
+    return;
+  }
   Promise.resolve(secrets.get(API_KEY_SECRET))
     .then((k) => (keyCache = !!k))
     .catch(() => (keyCache = false));
@@ -100,9 +107,11 @@ export function activate(context: vscode.ExtensionContext): void {
   );
 
   snapshotRubric(context);
+  watchClaudeSettings(context);
   refreshKeyCache();
 
   say("extension activated (phases 1–4: status bar + inbox + evaluator + sidebar)");
+  void logCredentialSource();
   const loaded = store.listSessions();
   say(
     `store: ${loaded.length} session(s) loaded — ` +
@@ -162,11 +171,13 @@ async function processTurn(
   project?: string
 ): Promise<void> {
   statusBar.showScoring();
+  const auth = await resolveEvaluatorAuth(secrets, s);
   const result = await evaluateTurn(turn, {
-    apiKey: (await secrets.get(API_KEY_SECRET)) ?? "",
+    apiKey: auth.apiKey,
+    authToken: auth.authToken,
     model: s.evaluatorModel,
     contextTurns: s.contextTurns,
-    baseUrl: s.anthropicBaseUrl,
+    baseUrl: auth.baseUrl,
   });
   if (!result.ok) {
     say(`  evaluator error: ${result.message}`);
@@ -216,11 +227,13 @@ async function reevaluateLatest(sessionId: string): Promise<void> {
     say(`re-flagged turn ${last.promptIndex} against current baseline mode`);
     return;
   }
+  const auth = await resolveEvaluatorAuth(secrets, s);
   const result = await evaluateTurn(kept.turn, {
-    apiKey: (await secrets.get(API_KEY_SECRET)) ?? "",
+    apiKey: auth.apiKey,
+    authToken: auth.authToken,
     model: s.evaluatorModel,
     contextTurns: s.contextTurns,
-    baseUrl: s.anthropicBaseUrl,
+    baseUrl: auth.baseUrl,
   });
   if (!result.ok) {
     vscode.window.showErrorMessage("AX Score: " + result.message);
@@ -263,7 +276,7 @@ function runSetKey(): void {
       title: "Anthropic API key",
       password: true,
       placeHolder: "sk-ant-…",
-      prompt: "Stored in VS Code's SecretStorage — never written to disk in plaintext.",
+      prompt: "Fallback only. AX Score prefers ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN in ~/.claude/settings.json.",
     })
     .then(async (v) => {
       if (!v) return;
@@ -284,7 +297,7 @@ function runSetAnthropicBaseUrl(): void {
       title: "Anthropic-compatible API base URL",
       value: current,
       placeHolder: "https://api.anthropic.com",
-      prompt: "AX Score appends /v1/messages. Use your provider's Anthropic-compatible base URL.",
+      prompt: "Fallback only. AX Score prefers ANTHROPIC_BASE_URL in ~/.claude/settings.json. AX Score appends /v1/messages.",
       validateInput: (value) => {
         try {
           const url = new URL(value.trim());
@@ -313,6 +326,43 @@ function runSetAnthropicBaseUrl(): void {
         vscode.window.showErrorMessage(`AX Score: ${message}`);
       }
     });
+}
+
+async function logCredentialSource(): Promise<void> {
+  const auth = await resolveEvaluatorAuth(secrets, readSettings());
+  if (auth.source === "none") {
+    say("credentials: none — add env.ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN to ~/.claude/settings.json");
+    return;
+  }
+  say(`credentials: ${auth.source}` + (auth.baseUrl ? ` · base ${auth.baseUrl}` : ""));
+}
+
+function watchClaudeSettings(context: vscode.ExtensionContext): void {
+  const dirs = new Set<string>([claudeConfigDir(os.homedir())]);
+  for (const ws of workspaceDirs()) dirs.add(path.join(ws, ".claude"));
+  for (const dir of dirs) {
+    if (!fs.existsSync(dir)) continue;
+    try {
+      const watcher = fs.watch(dir, { persistent: false }, (_event, filename) => {
+        const name = filename?.toString() ?? "";
+        if (name !== "settings.json" && name !== "settings.local.json") return;
+        refreshKeyCache();
+        pushSidebar();
+        void logCredentialSource();
+      });
+      context.subscriptions.push({
+        dispose: () => {
+          try {
+            watcher.close();
+          } catch {
+            /* already closed */
+          }
+        },
+      });
+    } catch {
+      /* directory may disappear; next activate re-attaches */
+    }
+  }
 }
 
 function runInstallHook(context: vscode.ExtensionContext): void {

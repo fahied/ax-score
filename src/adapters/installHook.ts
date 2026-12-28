@@ -1,6 +1,7 @@
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
+import { claudeUserSettingsPath } from "./claudeSettings";
 
 /**
  * `ax.installClaudeCodeHook` — writes the Claude Code Stop hook entry into
@@ -36,7 +37,7 @@ export interface InstallResult {
 }
 
 export function installClaudeCodeHook(extensionPath: string, log: (msg: string) => void): InstallResult {
-  const settingsPath = path.join(os.homedir(), ".claude", "settings.json");
+  const settingsPath = claudeUserSettingsPath(os.homedir());
 
   // 1. Materialize the hook script at its stable location.
   const srcHook = path.join(extensionPath, "bin", "ax-score-hook.js");
@@ -157,7 +158,7 @@ export function installClaudeCodeHook(extensionPath: string, log: (msg: string) 
 
 /** Remove our hook entry; leave the user's other settings intact. */
 export function uninstallClaudeCodeHook(): string {
-  const settingsPath = path.join(os.homedir(), ".claude", "settings.json");
+  const settingsPath = claudeUserSettingsPath(os.homedir());
   if (!fs.existsSync(settingsPath)) return "No ~/.claude/settings.json — nothing to remove.";
   const settings = JSON.parse(fs.readFileSync(settingsPath, "utf8")) as { hooks?: { Stop?: Array<Record<string, unknown>> } };
   let removed = false;

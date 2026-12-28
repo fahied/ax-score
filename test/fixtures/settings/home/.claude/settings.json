@@ -1,0 +1,8 @@
+{
+  "env": {
+    "ANTHROPIC_AUTH_TOKEN": "sk-gateway",
+    "ANTHROPIC_BASE_URL": "https://proxy.example/api",
+    "ANTHROPIC_MODEL": "claude-haiku-4-5"
+  },
+  "model": "haiku"
+}

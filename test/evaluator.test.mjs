@@ -79,6 +79,8 @@ test("request carries rubric system + transcript + submit_scores tool", async ()
   // structured output via tool
   assert.equal(body.tools[0].name, "submit_scores");
   assert.equal(body.tool_choice.name, "submit_scores");
+  assert.equal(getCaptured().init.headers["x-api-key"], "sk-test");
+  assert.equal(getCaptured().init.headers["authorization"], undefined);
   // scores round-trip
   assert.deepEqual(res.evaluation.scores, {
     clarity: 4,
@@ -98,6 +100,34 @@ test("no API key -> structured error, no fetch", async () => {
   });
   assert.equal(res.ok, false);
   assert.match(res.message, /No Anthropic API key/);
+  assert.match(res.message, /settings\.json/);
+});
+
+test("authToken-only: Authorization Bearer, no x-api-key", async () => {
+  const { fetchImpl, getCaptured } = mockFetch();
+  const res = await evaluateTurn(fakeTurn, {
+    apiKey: "",
+    authToken: "sk-gateway",
+    model: "test-model",
+    contextTurns: 8,
+    fetchImpl,
+  });
+  assert.equal(res.ok, true);
+  const headers = getCaptured().init.headers;
+  assert.equal(headers["authorization"], "Bearer sk-gateway");
+  assert.equal(headers["x-api-key"], undefined);
+});
+
+test("authToken already prefixed with Bearer is not doubled", async () => {
+  const { fetchImpl, getCaptured } = mockFetch();
+  await evaluateTurn(fakeTurn, {
+    apiKey: "",
+    authToken: "Bearer sk-gateway",
+    model: "m",
+    contextTurns: 8,
+    fetchImpl,
+  });
+  assert.equal(getCaptured().init.headers["authorization"], "Bearer sk-gateway");
 });
 
 test("non-2xx -> error with status", async () => {

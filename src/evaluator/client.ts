@@ -12,6 +12,11 @@ import { Turn } from "../adapters/types";
 import { DIMS, Scores } from "./flags";
 import { RUBRIC_VERSION, RUBRIC_SYSTEM_PROMPT, SUBMIT_SCORES_TOOL } from "./rubric";
 
+function authorizationHeader(token: string): string {
+  const t = token.trim();
+  return /^bearer\s+/i.test(t) ? t : `Bearer ${t}`;
+}
+
 export interface Evaluation {
   scores: Scores;
   justifications: Record<string, string>;
@@ -22,7 +27,10 @@ export interface Evaluation {
 
 export const DEFAULT_BASE_URL = "https://api.anthropic.com";
 export interface EvaluateOptions {
+  /** Sent as x-api-key (ANTHROPIC_API_KEY). Optional when authToken is set. */
   apiKey: string;
+  /** Sent as Authorization: Bearer (ANTHROPIC_AUTH_TOKEN). Used by LLM gateways. */
+  authToken?: string;
   model: string;
   /** How many recent transcript messages to send (cost/latency knob). */
   contextTurns: number;
@@ -86,13 +94,13 @@ async function extractScores(
 }
 
 export async function evaluateTurn(turn: Turn, opts: EvaluateOptions): Promise<EvaluateResult> {
-  const { apiKey, model, contextTurns, baseUrl, fetchImpl } = opts;
+  const { apiKey, authToken, model, contextTurns, baseUrl, fetchImpl } = opts;
   const fetcher = fetchImpl ?? globalThis.fetch;
-  if (!apiKey) {
+  if (!apiKey && !authToken) {
     return {
       ok: false,
       message:
-        "No Anthropic API key. Run \"AX Score: Set API Key\" (stored in VS Code's secret storage).",
+        "No Anthropic API key. Set env.ANTHROPIC_API_KEY or env.ANTHROPIC_AUTH_TOKEN in ~/.claude/settings.json (or .claude/settings.json in the workspace).",
     };
   }
   if (!fetcher) {
@@ -103,15 +111,18 @@ export async function evaluateTurn(turn: Turn, opts: EvaluateOptions): Promise<E
   const base = (baseUrl || DEFAULT_BASE_URL).replace(/\/+$/, "");
   const endpoint = base + "/v1/messages";
 
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    "anthropic-version": "2023-06-01",
+  };
+  if (apiKey) headers["x-api-key"] = apiKey;
+  if (authToken) headers["authorization"] = authorizationHeader(authToken);
+
   let res: Response;
   try {
     res = await fetcher(endpoint, {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
+      headers,
       body: JSON.stringify({
         model,
         max_tokens: 512,

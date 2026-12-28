@@ -1,0 +1,6 @@
+{
+  "env": {
+    "ANTHROPIC_API_KEY": "sk-user",
+    "ANTHROPIC_BASE_URL": "https://api.anthropic.com"
+  }
+}

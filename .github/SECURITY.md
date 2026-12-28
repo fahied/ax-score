@@ -1,13 +1,16 @@
 # Security
 
-AX Score handles a secret you enter (the evaluator API key) and writes to
-`~/.claude/settings.json` when installing the hook. Both are treated as
-trust boundaries.
+AX Score reads Anthropic credentials from Claude Code settings files
+(`~/.claude/settings.json` and workspace `.claude/settings*.json`) and may
+store a fallback key in VS Code SecretStorage. Installing the hook writes
+to `~/.claude/settings.json`. Those files are treated as trust boundaries.
 
 ## Threat model (by design)
 
-- The API key lives in VS Code's SecretStorage; it is never written to disk
-  in plaintext and never appears in logs.
+- Evaluator credentials come from Claude Code's existing `env` block
+  (`ANTHROPIC_API_KEY` / `ANTHROPIC_AUTH_TOKEN`). A fallback key may live in
+  VS Code's SecretStorage. Neither value is written by AX Score in plaintext
+  and neither appears in logs.
 - The inbox under `~/.ax-score/inbox` is local-only. The extension treats
   every inbox line as untrusted input: invalid or partially-written files are
   skipped, never crash the host.

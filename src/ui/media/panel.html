@@ -196,13 +196,9 @@ function renderState(st) {
     wrap.appendChild(el("div", "state", "No scored turns yet."));
     if (!st.hasKey) {
       const d = el("div", "state");
-      const a1 = el("a", null, "Set API key");
-      a1.onclick = () => post({ type: "setKey" });
       const a2 = el("a", null, "Install Claude Code hook");
       a2.onclick = () => post({ type: "installHook" });
-      d.appendChild(document.createTextNode("No Anthropic key set — "));
-      d.appendChild(a1);
-      d.appendChild(document.createTextNode(". To capture turns, "));
+      d.appendChild(document.createTextNode("No Anthropic key in ~/.claude/settings.json (env.ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN). To capture turns, "));
       d.appendChild(a2);
       d.appendChild(document.createTextNode("."));
       wrap.appendChild(d);

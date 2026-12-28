@@ -1,0 +1,6 @@
+{
+  "env": {
+    "ANTHROPIC_AUTH_TOKEN": "sk-local",
+    "ANTHROPIC_BASE_URL": "https://gateway.local"
+  }
+}
