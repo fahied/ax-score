@@ -80,7 +80,7 @@ transcript (JSONL) ──▶ parseLastTurn() ──▶ serial eval queue ──�
 | Setting | Default | Description |
 | --- | --- | --- |
 | `ax.enabled` | `false` | Master switch for AX scoring. |
-| `ax.evaluatorModel` | `claude-sonnet-4-5` | Model used for evaluation. The model id is recorded with every score, so model swaps are visible in trend data. |
+| `ax.evaluatorModel` | `claude-haiku-5-5` | Model used for evaluation. The model id is recorded with every score, so model swaps are visible in trend data. |
 | `ax.anthropicBaseUrl` | `https://api.anthropic.com` | Fallback Messages API endpoint when Claude settings do not set `ANTHROPIC_BASE_URL`. |
 | `ax.contextTurns` | `8` | How many recent transcript messages to send per evaluation (cost/latency knob). |
 | `ax.baselineMode` | `clean` | Baseline for diagnostic flags: `clean` (fixed 3s, paper default), `first-turn` (session's first evaluated prompt), or `manual`. |

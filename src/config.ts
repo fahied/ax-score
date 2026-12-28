@@ -24,7 +24,7 @@ export function readSettings(): Settings {
   const c = vscode.workspace.getConfiguration("ax");
   return {
     enabled: c.get<boolean>("enabled", false),
-    evaluatorModel: c.get<string>("evaluatorModel", "claude-sonnet-4-5"),
+    evaluatorModel: c.get<string>("evaluatorModel", "claude-haiku-5-5"),
     anthropicBaseUrl: c.get<string>("anthropicBaseUrl", "https://api.anthropic.com"),
     contextTurns: c.get<number>("contextTurns", 8),
     baselineMode: (c.get<BaselineMode>("baselineMode", "clean") as BaselineMode),
